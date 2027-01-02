@@ -486,6 +486,10 @@ public class SpongeWorldManager implements WorldManager {
         final net.minecraft.resources.ResourceKey<Level> registryKey = SpongeWorldManager.createRegistryKey(Objects.requireNonNull(key, "key"));
         final net.minecraft.resources.ResourceKey<Level> copyRegistryKey = SpongeWorldManager.createRegistryKey(Objects.requireNonNull(copyKey, "copyKey"));
 
+        if (key.equals(copyKey)) {
+            return CompletableFuture.completedFuture(false);
+        }
+
         if (Level.OVERWORLD.equals(copyRegistryKey)) {
             return CompletableFuture.completedFuture(false);
         }
@@ -655,15 +659,7 @@ public class SpongeWorldManager implements WorldManager {
             // The stems loaded during this start are written back into the root level.dat on
             // every save. Removing the old stem and saving the root level data here keeps the
             // old key from coming back as an empty world on the next start.
-            final Registry<LevelStem> levelStemRegistry = SpongeCommon.vanillaRegistry(Registries.LEVEL_STEM);
-            final net.minecraft.resources.ResourceKey<LevelStem> levelStemKey = Registries.levelToLevelStem(SpongeWorldManager.createRegistryKey(key));
-            if (levelStemRegistry.containsKey(levelStemKey)) {
-                ((MappedRegistryBridge<LevelStem>) levelStemRegistry).bridge$forceRemoveValue(levelStemKey);
-            }
-
-            final LevelStorageSource.LevelStorageAccess storageSource = ((MinecraftServerAccessor) this.server).accessor$storageSource();
-            final PrimaryLevelData levelData = (PrimaryLevelData) this.server.getWorldData();
-            storageSource.saveDataTag(this.server.registryAccess(), levelData, null);
+            this.removeLevelStem(SpongeWorldManager.createRegistryKey(key));
 
             return true;
         }, SpongeCommon.server());
@@ -734,18 +730,22 @@ public class SpongeWorldManager implements WorldManager {
             //After vanilla has detected a new dimension from a data pack it "promotes" it
             //to the overworld's level data where the level persist even when the data pack is removed.
             //This forcible removes it from there too.
-            final Registry<LevelStem> levelStemRegistry = SpongeCommon.vanillaRegistry(Registries.LEVEL_STEM);
-            final net.minecraft.resources.ResourceKey<net.minecraft.world.level.dimension.LevelStem> levelStemKey = Registries.levelToLevelStem(registryKey);
-            if (levelStemRegistry.containsKey(levelStemKey)) {
-                ((MappedRegistryBridge<LevelStem>) levelStemRegistry).bridge$forceRemoveValue(Registries.levelToLevelStem(registryKey));
-            }
-
-            final LevelStorageSource.LevelStorageAccess storageSource = ((MinecraftServerAccessor) this.server).accessor$storageSource();
-            final PrimaryLevelData levelData = (PrimaryLevelData) this.server.getWorldData();
-            storageSource.saveDataTag(SpongeCommon.server().registryAccess(), levelData, null);
+            this.removeLevelStem(registryKey);
 
             return true;
         }, SpongeCommon.server());
+    }
+
+    private void removeLevelStem(final net.minecraft.resources.ResourceKey<Level> registryKey) {
+        final Registry<LevelStem> levelStemRegistry = SpongeCommon.vanillaRegistry(Registries.LEVEL_STEM);
+        final net.minecraft.resources.ResourceKey<LevelStem> levelStemKey = Registries.levelToLevelStem(registryKey);
+        if (levelStemRegistry.containsKey(levelStemKey)) {
+            ((MappedRegistryBridge<LevelStem>) levelStemRegistry).bridge$forceRemoveValue(levelStemKey);
+        }
+
+        final LevelStorageSource.LevelStorageAccess storageSource = ((MinecraftServerAccessor) this.server).accessor$storageSource();
+        final PrimaryLevelData levelData = (PrimaryLevelData) this.server.getWorldData();
+        storageSource.saveDataTag(this.server.registryAccess(), levelData, null);
     }
 
     private DataPack<WorldTemplate> findPack(ResourceKey key) {
